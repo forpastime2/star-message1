@@ -51,6 +51,79 @@ button {
 button:hover { background: rgba(255,255,255,0.45); }
 
 #starCanvas { position: fixed; top:0; left:0; z-index:1; width:100%; height:100%; }
+
+/* 動画専用ページ：スマホの縦画面いっぱいに表示 */
+#videoPage {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  background: #000;
+  align-items: center;
+  justify-content: center;
+}
+#videoPage.active { display: flex; }
+#youtubePlayer {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #000;
+}
+#videoPage iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #000;
+}
+#videoBackBtn, #videoRetryBtn {
+  position: absolute;
+  z-index: 21;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(72%, 280px);
+  padding: 13px 0;
+  margin: 0;
+  font-size: 16px;
+  background: rgba(20, 20, 35, 0.78);
+  border: 1px solid rgba(255,255,255,0.85);
+  backdrop-filter: blur(8px);
+}
+#videoBackBtn {
+  display: none;
+  bottom: max(24px, env(safe-area-inset-bottom));
+}
+#videoRetryBtn {
+  display: none;
+  /* 自動再生に失敗した場合だけ表示する、控えめな予備ボタン */
+  left: auto;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  transform: none;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+  font-size: 15px;
+  line-height: 1;
+  color: rgba(255,255,255,0.72);
+  background: rgba(12,12,18,0.22);
+  border: 1px solid rgba(255,255,255,0.24);
+  backdrop-filter: blur(3px);
+  opacity: 0.32;
+  transition: opacity 0.25s ease, background 0.25s ease;
+}
+#videoRetryBtn:hover,
+#videoRetryBtn:focus-visible {
+  opacity: 0.85;
+  background: rgba(12,12,18,0.58);
+  outline: none;
+}
+#videoRetryBtn:active { opacity: 1; }
 </style>
 </head>
 <body>
@@ -60,23 +133,92 @@ button:hover { background: rgba(255,255,255,0.45); }
 <div class="container" id="container">
   <h2 id="title"></h2>
   <p id="content"></p>
-  <div class="buttons">
+
+  <div class="buttons" id="pageButtons">
     <button id="prevBtn" onclick="prevPage()">もどる</button>
     <button id="nextBtn" onclick="nextPage()">すすむ</button>
   </div>
 </div>
 
+<!-- 最終メッセージの次に表示する動画専用ページ -->
+<div id="videoPage" aria-label="動画ページ">
+  <div id="youtubePlayer" aria-label="YouTube動画プレーヤー"></div>
+  <button id="videoRetryBtn" onclick="retryVideo()" aria-label="動画を再生" title="再生">▶</button>
+  <button id="videoBackBtn" onclick="closeVideoPage()">もどる</button>
+</div>
+
+<script src="https://www.youtube.com/iframe_api"></script>
 <script>
+// -----------------------------
+// YouTubeプレーヤー
+// -----------------------------
+const youtubeVideoId = "_cRnc6ckfmM";
+let youtubePlayer = null;
+let youtubeApiReady = false;
+let pendingVideoStart = false;
+
+function onYouTubeIframeAPIReady() {
+  youtubePlayer = new YT.Player("youtubePlayer", {
+    width: "100%",
+    height: "100%",
+    videoId: youtubeVideoId,
+    playerVars: {
+      autoplay: 0,
+      controls: 0,
+      playsinline: 1,
+      rel: 0,
+      modestbranding: 1,
+      fs: 0,
+      disablekb: 1
+    },
+    events: {
+      onReady: function() {
+        youtubeApiReady = true;
+        if (pendingVideoStart) {
+          pendingVideoStart = false;
+          startYouTubeVideo();
+        }
+      },
+      onStateChange: function(event) {
+        if (event.data === YT.PlayerState.PLAYING) {
+          videoRetryBtn.style.display = "none";
+        }
+        if (event.data === YT.PlayerState.ENDED) {
+          videoRetryBtn.style.display = "none";
+          videoBackBtn.style.display = "block";
+        }
+      },
+      onError: function() {
+        videoRetryBtn.style.display = "block";
+      },
+      onAutoplayBlocked: function() {
+        videoRetryBtn.style.display = "block";
+      }
+    }
+  });
+}
+
+function startYouTubeVideo() {
+  if (!youtubePlayer || !youtubeApiReady) {
+    pendingVideoStart = true;
+    return;
+  }
+  videoBackBtn.style.display = "none";
+  videoRetryBtn.style.display = "none";
+  youtubePlayer.seekTo(0, true);
+  youtubePlayer.playVideo();
+}
+
 // -----------------------------
 // ページ内容
 // -----------------------------
 const pages = [
   {title: "", content: "星は好きですか？<br>今日はあなたに星に交えた思いを伝えます。"}, // 新しい最初のページ
-  {title: "カノープス", content: "毎晩見える星ではありません。\n真っ暗な夜のなか、毎日毎日探しても見つからず\n疲れ切ったなかにやっとそれが見えた時\nあなたは何を思いますか？\n感動と感謝が押し寄せる中で\n「ありがとう」\nと思う、そんな星です。"}, 
-  {title: "アンタレス", content: "夏の夜空の中心にある星。\n強く光りながら、決して急がない。\n月の近くを通り、夜が短い季節でもちゃんと\n見上げればそこにあるとわかる光です。\n凍りついた心もほっこりと動かしてくれる\n赤い感情的な星です。"}, 
-  {title: "ポラリス（北極星）", content: "ほとんど動かない星です。\nだからこそ、進むと決めた人だけが\nこの星を目印にします。\n迷いを終わらせる、決意の象徴となる星です。"}, 
-  {title: "アークトゥルス", content: "季節が変わるとき、最初に現れる星があります。\n決意の先になにかを変えたいのなら、その決意はきちんと言葉にしたいですよね。"}, 
-  {title: "", content: "そんなことを思う日々です。"}, 
+  {title: "カノープス", content: "毎晩見える星ではありません。\n真っ暗な夜のなか、毎日毎日探しても見つからず\n疲れ切ったなかにやっとそれが見えた時\nあなたは何を思いますか？\n感動と感謝が押し寄せる中で\n「ありがとう」\nと思う、そんな星です。"},
+  {title: "アンタレス", content: "夏の夜空の中心にある星。\n強く光りながら、決して急がない。\n月の近くを通り、夜が短い季節でもちゃんと\n見上げればそこにあるとわかる光です。\n凍りついた心もほっこりと動かしてくれる\n赤い感情的な星です。"},
+  {title: "ポラリス（北極星）", content: "ほとんど動かない星です。\nだからこそ、進むと決めた人だけが\nこの星を目印にします。\n迷いを終わらせる、決意の象徴となる星です。"},
+  {title: "アークトゥルス", content: "季節が変わるとき、最初に現れる星があります。\n決意の先になにかを変えたいのなら、その決意はきちんと言葉にしたいですよね。"},
+  {title: "", content: "そんなことを思う日々です。"},
   {title: "いつもありがとう、那月さん", content: ""},
   {title: "", content: "決意はちゃんと自分の言葉で伝えるね"} // 最終ページ
 ];
@@ -85,26 +227,71 @@ let currentPage = 0;
 const container = document.getElementById("container");
 const prevBtn = document.getElementById("prevBtn");
 const nextBtn = document.getElementById("nextBtn");
+const pageButtons = document.getElementById("pageButtons");
+const videoPage = document.getElementById("videoPage");
+const videoBackBtn = document.getElementById("videoBackBtn");
+const videoRetryBtn = document.getElementById("videoRetryBtn");
 
-function showPage(index){
-  container.classList.remove("show");
-  setTimeout(()=>{
-    document.getElementById("title").innerHTML = pages[index].title;
-    document.getElementById("content").innerHTML = pages[index].content.replace(/\n/g,"<br>");
-    prevBtn.style.display = index===0 ? "none" : "block";
-    nextBtn.style.display = index===pages.length-1 ? "none" : "block";
-
-    moonTargetColorProgress = index/(pages.length-1);
-    shootingStarMax = 1 + index*2;
-
-    currentPage = index;
-    initStars();
-    container.classList.add("show");
-  },300);
+function updatePageButtons() {
+  pageButtons.style.display = "flex";
+  prevBtn.style.display = currentPage === 0 ? "none" : "block";
+  nextBtn.style.display = "block";
 }
 
-function nextPage(){ if(currentPage < pages.length-1){ showPage(currentPage+1); } }
-function prevPage(){ if(currentPage > 0){ showPage(currentPage-1); } }
+function renderPage(index) {
+  currentPage = index;
+  document.getElementById("title").innerHTML = pages[index].title;
+  document.getElementById("content").innerHTML = pages[index].content.replace(/\n/g, "<br>");
+  moonTargetColorProgress = index / (pages.length - 1);
+  shootingStarMax = 1 + index * 2;
+  initStars();
+  updatePageButtons();
+  container.classList.add("show");
+}
+
+function showPage(index) {
+  container.classList.remove("show");
+  setTimeout(() => renderPage(index), 300);
+}
+
+// 「決意はちゃんと自分の言葉で伝えるね」の「すすむ」から動画ページへ
+function nextPage() {
+  if (currentPage < pages.length - 1) {
+    showPage(currentPage + 1);
+  } else {
+    openVideoPage();
+  }
+}
+
+function prevPage() {
+  if (currentPage > 0) showPage(currentPage - 1);
+}
+
+function openVideoPage() {
+  container.classList.remove("show");
+  videoBackBtn.style.display = "none";
+  videoRetryBtn.style.display = "none";
+  videoPage.classList.add("active");
+
+  // 「すすむ」のタップをきっかけにYouTube動画を音声付きで再生
+  startYouTubeVideo();
+}
+
+function retryVideo() {
+  videoRetryBtn.style.display = "none";
+  startYouTubeVideo();
+}
+
+function closeVideoPage() {
+  if (youtubePlayer && youtubeApiReady) {
+    youtubePlayer.stopVideo();
+  }
+  videoPage.classList.remove("active");
+  videoBackBtn.style.display = "none";
+  videoRetryBtn.style.display = "none";
+  container.classList.add("show");
+  updatePageButtons();
+}
 
 showPage(currentPage);
 
@@ -123,7 +310,6 @@ let gradientOffset = 0;
 let shootingStarMax = 2;
 let moonColorProgress = 0;
 let moonTargetColorProgress = 0;
-
 function random(min,max){ return Math.random()*(max-min)+min; }
 
 // 星座データ（文字やボタンと被らないよう上下に配置）
@@ -207,7 +393,6 @@ function draw(time){
   stars.forEach(s=>{
     const phase = (time + s.blinkOffset*1000)/s.blinkDuration*Math.PI*2;
     const alpha = 0.5 + Math.sin(phase)*0.25;
-
     ctx.beginPath();
     ctx.arc(s.x,s.y,s.radius,0,Math.PI*2);
     ctx.fillStyle = s.type==='blue'?`rgba(200,220,255,${alpha})`:`rgba(255,255,255,${alpha})`;
@@ -242,4 +427,3 @@ draw();
 </script>
 </body>
 </html>
-
